@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>机械停表读数 · 分步引导</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --ink:#1f2937; --ink2:#55637a; --line:#d9e2ef;
+    --blue:#2563eb; --red:#dc2626; --orange:#ea580c; --green:#15803d;
+    --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  header{padding:14px 22px;background:#fff;border-bottom:1px solid var(--line);
+         display:flex;align-items:baseline;gap:14px}
+  header h1{font-size:22px;margin:0;letter-spacing:.5px}
+  header .sub{font-size:13px;color:var(--ink2)}
+  header .rule{margin-left:auto;font-size:13px;color:var(--blue);font-weight:700}
+  .layout{display:flex;gap:18px;padding:18px;align-items:flex-start;flex-wrap:wrap}
+  .stage{background:var(--card);border:1px solid var(--line);border-radius:14px;
+         padding:10px;box-shadow:0 4px 16px rgba(30,50,90,.06)}
+  canvas{display:block;width:680px;height:560px}
+  .panel{width:396px;display:flex;flex-direction:column;gap:14px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .box h2{font-size:15px;margin:0 0 10px;color:var(--ink2);font-weight:700}
+  .btns{display:flex;flex-wrap:wrap;gap:8px}
+  button{font:inherit;font-size:14px;padding:9px 14px;border-radius:9px;border:1px solid var(--line);
+         background:#fff;color:var(--ink);cursor:pointer;transition:.15s}
+  button:hover{border-color:var(--blue);color:var(--blue)}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+  button.primary:hover{background:#1d4ed8;color:#fff}
+  button.warn{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:700}
+  button.warn:hover{background:#c2410c;color:#fff}
+  .row{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .row label{font-size:13px;color:var(--ink2);white-space:nowrap}
+  input[type=range]{flex:1;accent-color:var(--blue)}
+  .val{font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;min-width:60px;text-align:right}
+  select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:7px}
+  .step{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .step:last-child{border-bottom:0}
+  .num{flex:0 0 24px;height:24px;border-radius:50%;background:#e5eaf3;color:var(--ink2);
+       font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .step.on .num{background:var(--blue);color:#fff}
+  .step .txt{font-size:14px;line-height:1.6;color:#9aa5b5}
+  .step.on .txt{color:var(--ink)}
+  .step.on b{color:var(--blue)}
+  .step.on.half b{color:var(--orange)}
+  .step .pending{color:#c4cddb;font-style:italic}
+  .answer{font-size:26px;font-weight:800;color:var(--green);text-align:center;
+          padding:12px 6px;background:#f0fdf4;border:1px dashed #86efac;border-radius:10px;
+          font-variant-numeric:tabular-nums}
+  .answer.hide{color:#a7b3c4;background:#f8fafc;border-color:var(--line);font-size:17px;font-weight:600}
+  .tip{font-size:13px;line-height:1.7;color:var(--ink2);background:#fffbeb;
+       border-left:3px solid #f59e0b;border-radius:6px;padding:8px 10px}
+  .tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:6px;font-weight:700}
+  .tag.blue{background:#dbeafe;color:#1d4ed8}
+  .tag.orange{background:#ffedd5;color:#c2410c}
+</style>
+</head>
+<body>
+<header>
+  <h1>机械停表读数</h1>
+  <span class="sub">JM504 型 · 大表盘 30 s（0.1 s） · 小表盘 15 min（0.5 min）</span>
+  <span class="rule">口诀：小盘定「分 + 半格」，半格定「读黑字还是红字」</span>
+</header>
+
+<div class="layout">
+  <div class="stage"><canvas id="cv"></canvas></div>
+
+  <div class="panel">
+    <div class="box">
+      <h2>控制台</h2>
+      <div class="btns">
+        <button id="bRun" class="primary">▶ 走时</button>
+        <button id="bRand" class="warn">🎲 随机出题</button>
+        <button id="bStep">下一步引导</button>
+        <button id="bAns">揭示答案</button>
+        <button id="bReset">复位</button>
+      </div>
+      <div class="row">
+        <label>时间轴</label>
+        <input id="rng" type="range" min="0" max="899.9" step="0.1" value="222.3">
+        <span class="val" id="tval">222.3 s</span>
+      </div>
+      <div class="row">
+        <label>走时倍速</label>
+        <select id="spd">
+          <option value="1">1×</option><option value="4" selected>4×</option>
+          <option value="8">8×</option><option value="16">16×</option>
+        </select>
+        <span class="sub" style="font-size:12px;color:#55637a">拖动时间轴可手动定格</span>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>分步读数</h2>
+      <div id="steps"></div>
+    </div>
+
+    <div class="box">
+      <h2>最终结果</h2>
+      <div id="answer" class="answer hide">点击「揭示答案」查看读数</div>
+    </div>
+
+    <div class="tip">
+      <b>真实表盘怎么读：</b>大盘每个刻度标了两个数——<span class="tag blue">黑字 2,4…30</span> 和
+      <span class="tag orange">红字 31,33…59</span>。小盘指针<span class="tag blue">未过半格</span>读黑字；
+      <span class="tag orange">过半格</span>读红字（即加 30 s）。齿轮跳动，停表<b>不估读</b>。
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== 物理内核：与 stopwatch_core.js 逐行同源 ===== */
+(function (root) {
+  'use strict';
+  var P = {
+    SMALL_RANGE: 15,
+    BIG_RANGE: 30,
+    HALF_MIN: 0.5,
+    EPS: 1e-9,
+    T_MAX: 900
+  };
+  function angles(T) {
+    T = clampTime(T);
+    return {
+      small: (T / 900) * 360,
+      big: ((T % 30) / 30) * 360
+    };
+  }
+  function clampTime(T) {
+    if (!isFinite(T)) return 0;
+    return Math.max(0, Math.min(P.T_MAX - P.EPS, T));
+  }
+  function state(T) {
+    T = clampTime(T);
+    var a = angles(T);
+    return { T: T, smallAngle: a.small, bigAngle: a.big };
+  }
+  function read(smallAngle, bigAngle) {
+    var minPos = (((smallAngle % 360) + 360) % 360) / 360 * P.SMALL_RANGE;
+    var bigPos = (((bigAngle % 360) + 360) % 360) / 360 * P.BIG_RANGE;
+    var M = Math.floor(minPos + P.EPS);
+    var half = (minPos - M) >= P.HALF_MIN - P.EPS;
+    var secAdd = half ? 30 : 0;
+    var seconds = secAdd + bigPos;
+    var total = M * 60 + seconds;
+    return {
+      minPos: minPos, bigPos: bigPos, minutes: M,
+      half: half, secAdd: secAdd, seconds: seconds, total: total
+    };
+  }
+  function fmt(r) {
+    var s = r.seconds.toFixed(1);
+    return r.minutes + ' min ' + s + ' s';
+  }
+  function fmtTotal(total) {
+    return (Math.round(total * 10) / 10).toFixed(1) + ' s';
+  }
+  var CORE = {
+    P: P, angles: angles, clampTime: clampTime,
+    state: state, read: read, fmt: fmt, fmtTotal: fmtTotal
+  };
+  root.CORE = CORE;
+})(window);
+
+/* ===== 状态 ===== */
+var S = { T: 222.3, running: false, step: 0, speed: 4 };
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var W = 680, H = 560;
+var CX = 330, CY = 320, R1 = 202;         // 大表盘
+var SX = CX, SY = CY - 108, R2 = 80;      // 小表盘（嵌在大盘上方）
+
+function fit(){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* 极坐标：0° 在正上方，顺时针增大 */
+function pt(cx, cy, r, deg){
+  var a = deg * Math.PI / 180;
+  return { x: cx + r * Math.sin(a), y: cy - r * Math.cos(a) };
+}
+function line(cx, cy, r1, r2, deg, color, w){
+  var a = pt(cx, cy, r1, deg), b = pt(cx, cy, r2, deg);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
+}
+function arcRing(cx, cy, r, d0, d1, color, w){
+  // 表盘角度 d：0° 正上方、顺时针增大；canvas 角度 = d - 90°，同向递增
+  var s = (d0 - 90) * Math.PI / 180, e = (d1 - 90) * Math.PI / 180;
+  ctx.beginPath(); ctx.arc(cx, cy, r, s, e, false);
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke();
+}
+function txt(x, y, s, color, size, align){
+  ctx.fillStyle = color; ctx.font = (size || 14) + 'px "Microsoft YaHei",sans-serif';
+  ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+
+function drawDialBase(cx, cy, r){
+  ctx.save();
+  ctx.shadowColor = 'rgba(20,35,60,.18)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+  ctx.beginPath(); ctx.arc(cx, cy, r + 16, 0, 7); ctx.fillStyle = '#e8edf5'; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r + 8, 0, 7); ctx.fillStyle = '#cbd5e1'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.stroke();
+}
+
+function drawBigDial(r, highlight){
+  var i, deg, p;
+  // 300 小格：每格 0.1 s → 1.2°（真实 JM504 规格）
+  for (i = 0; i < 300; i++){
+    deg = i * 1.2;
+    if (i % 10 === 0) line(CX, CY, r - 28, r - 6, deg, '#334155', 2.6);
+    else if (i % 5 === 0) line(CX, CY, r - 16, r - 5, deg, '#64748b', 1.6);
+    else line(CX, CY, r - 9, r - 4, deg, '#b6c2d2', 1);
+  }
+  // 真实表盘数字：黑红交替。偶数秒位置(2,4…28)标黑字 2,4…28；
+  // 奇数秒位置(1,3…29)标红字 31,33…59；顶端 0 标黑字 30。
+  // 小盘前半格读黑字(0~30 s)，后半格读红字(30~60 s)。
+  for (i = 0; i < 30; i++){
+    deg = i * 12;
+    p = pt(CX, CY, r - 46, deg);
+    if (i === 0){ txt(p.x, p.y, '30', '#1f2937', 14); continue; }
+    if (i % 2 === 0) txt(p.x, p.y, String(i), '#1f2937', 14);
+    else txt(p.x, p.y, String(i + 30), '#dc2626', 14);
+  }
+  // 品牌铭文（真实表盘印在下半部）
+  txt(CX, CY + 96, '钻石牌', '#475569', 15);
+  txt(CX, CY + 119, 'DIAMOND', '#94a3b8', 11);
+  // 已读秒数弧线（揭示后显示）—— 参数是秒数，需换算成角度（30 s 一圈）
+  if (highlight){
+    var hiDeg = highlight / 30 * 360;
+    arcRing(CX, CY, r - 2, 0, hiDeg, '#dc2626', 4);
+  }
+}
+
+function drawSmallDial(r, rInfo, reveal){
+  var i, deg, p;
+  // 真实小盘：一圈 15 min，每分钟一大格(24°)，中途一根 0.5 min 短刻度。
+  // 前半格(0~0.5)对应大盘黑字，后半格(0.5~1)对应大盘红字——用扇形淡色提示。
+  var M = Math.floor(rInfo.minPos + 1e-9);
+  var d0 = M * 24, d1 = d0 + 12, d2 = d0 + 24;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(SX, SY, r + 6, 0, 7); ctx.fillStyle = '#f8fafc'; ctx.fill();
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.2; ctx.stroke();
+  if (reveal){
+    // 半透明扇形，标出当前分钟格的前半(黑字区)/后半(红字区)
+    sector(SX, SY, r - 2, d0, d1, 'rgba(37,99,235,.16)');
+    sector(SX, SY, r - 2, d1, d2, 'rgba(220,38,38,.16)');
+  }
+  // 30 小格：整分钟长刻度 + 半分钟短刻度
+  for (i = 0; i < 30; i++){
+    deg = i * 12;
+    if (i % 2 === 0) line(SX, SY, r - 13, r - 4, deg, '#334155', 2);
+    else line(SX, SY, r - 8, r - 4, deg, '#dc2626', 1.5); // 真实表半分钟红色刻度
+  }
+  // 小盘数字：真实标 3/6/9/12/15（每 3 min）
+  for (i = 1; i <= 5; i++){
+    deg = i * 72;
+    p = pt(SX, SY, r - 25, deg);
+    txt(p.x, p.y, String(i * 3), '#475569', 12);
+  }
+  ctx.restore();
+  return { d0:d0, d1:d1 };
+}
+
+// 画扇形（表盘角度制，0° 正上、顺时针）
+function sector(cx, cy, r, d0, d1, fill){
+  var s = (d0 - 90) * Math.PI / 180, e = (d1 - 90) * Math.PI / 180;
+  ctx.beginPath(); ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, r, s, e, false); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+}
+
+function drawHand(cx, cy, len, deg, color, w, tail){
+  var a = pt(cx, cy, -tail || -16, deg), b = pt(cx, cy, len, deg);
+  ctx.save(); ctx.lineCap = 'round'; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 5;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, w + 2, 0, 7); ctx.fillStyle = color; ctx.fill();
+}
+
+function draw(){
+  var s = CORE.state(S.T);
+  var r = CORE.read(s.smallAngle, s.bigAngle);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#f4f7fb'; ctx.fillRect(0, 0, W, H);
+
+  // 表壳与表把（真实 JM504：顶部滚花表把 + 右侧归零按钮）
+  ctx.save();
+  // 挂环
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(CX, CY - R1 - 60, 20, 0, 7); ctx.stroke();
+  // 表把立柱
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath(); ctx.roundRect(CX - 16, CY - R1 - 44, 32, 22, 4); ctx.fill();
+  // 滚花表把帽
+  ctx.fillStyle = '#64748b';
+  ctx.beginPath(); ctx.roundRect(CX - 24, CY - R1 - 62, 48, 22, 6); ctx.fill();
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
+  for (var g = -18; g <= 18; g += 6){
+    ctx.beginPath(); ctx.moveTo(CX + g, CY - R1 - 60); ctx.lineTo(CX + g, CY - R1 - 42); ctx.stroke();
+  }
+  // 右侧归零按钮
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath(); ctx.roundRect(CX + R1 - 2, CY - 74, 22, 32, 7); ctx.fill();
+  ctx.restore();
+
+  drawDialBase(CX, CY, R1);
+  drawBigDial(R1, S.step >= 2 ? r.bigPos : 0);
+  drawSmallDial(R2, r, S.step >= 1);
+
+  // 指针：小盘蓝（分），大盘红（秒）
+  drawHand(CX, CY, R1 - 54, s.bigAngle, '#dc2626', 4.5, 22);
+  drawHand(SX, SY, R2 - 26, s.smallAngle, '#2563eb', 3.8, 14);
+
+  // 底部规格
+  txt(18, H - 16, 'JM504 型 · 小盘 15 min / 0.5 min · 大盘 30 s / 0.1 s', '#94a3b8', 13, 'left');
+  return r;
+}
+
+function renderSteps(r){
+  var st = document.getElementById('steps');
+  var halfTag = r.half
+    ? '<b style="color:#dc2626">已过半格</b> → 大盘读<b style="color:#dc2626">红字</b>（'+r.bigPos.toFixed(1)+'+30 s）'
+    : '<b style="color:#2563eb">未过半格</b> → 大盘读<b style="color:#2563eb">黑字</b>（'+r.bigPos.toFixed(1)+' s）';
+  var P = '<span class="pending">— 待引导 —</span>';
+  var rows = [
+    { on:S.step>=1, c:'', t: S.step>=1 ? ('读小盘（分）：指针在 <b>' + r.minutes + '</b> min 与 ' + (r.minutes+1) + ' min 之间') : ('读小盘（分）：' + P) },
+    { on:S.step>=1, c:'half', t: S.step>=1 ? ('判半格：' + halfTag) : ('判半格：' + P) },
+    { on:S.step>=2, c:'', t: S.step>=2 ? ('读大盘（'+(r.half?'红字':'黑字')+'）：<b>' + r.bigPos.toFixed(1) + '</b> s' + (r.half?' → '+(r.bigPos+30).toFixed(1)+' s':'')) : ('读大盘（秒）：' + P) },
+    { on:S.step>=3, c:'', t: S.step>=3 ? ('合成：<b>' + r.minutes + '×60 + ' + r.secAdd + ' + ' + r.bigPos.toFixed(1) + ' = ' + CORE.fmtTotal(r.total) + '</b>') : ('合成：' + P) }
+  ];
+  st.innerHTML = rows.map(function(x, i){
+    return '<div class="step' + (x.on?' on':'') + ' ' + x.c + '"><div class="num">' + (i+1) + '</div><div class="txt">' + x.t + '</div></div>';
+  }).join('');
+  var a = document.getElementById('answer');
+  if (S.step >= 3){
+    a.className = 'answer';
+    a.innerHTML = CORE.fmt(r) + '　=　' + CORE.fmtTotal(r.total);
+  } else {
+    a.className = 'answer hide';
+    a.textContent = '点击「揭示答案」查看读数';
+  }
+}
+
+function render(){
+  var r = draw();
+  renderSteps(r);
+  document.getElementById('tval').textContent = S.T.toFixed(1) + ' s';
+  document.getElementById('rng').value = S.T.toFixed(1);
+}
+
+/* ===== 交互 ===== */
+var bRun = document.getElementById('bRun');
+bRun.onclick = function(){
+  S.running = !S.running;
+  bRun.textContent = S.running ? '⏸ 暂停' : '▶ 走时';
+  bRun.classList.toggle('primary', !S.running);
+};
+document.getElementById('bRand').onclick = function(){
+  S.T = Math.round(Math.random() * 8999) / 10;
+  S.step = 0; S.running = false;
+  bRun.textContent = '▶ 走时'; bRun.classList.add('primary');
+  render();
+};
+document.getElementById('bStep').onclick = function(){ S.step = Math.min(3, S.step + 1); render(); };
+document.getElementById('bAns').onclick = function(){ S.step = 3; render(); };
+document.getElementById('bReset').onclick = function(){
+  S.T = 0; S.step = 0; S.running = false;
+  bRun.textContent = '▶ 走时'; bRun.classList.add('primary'); render();
+};
+document.getElementById('rng').oninput = function(e){ S.T = parseFloat(e.target.value); render(); };
+document.getElementById('spd').onchange = function(e){ S.speed = parseFloat(e.target.value); };
+
+var last = performance.now();
+function loop(now){
+  var dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S.running){
+    S.T += dt * S.speed;
+    if (S.T >= 900) S.T = 0;
+    render();
+  }
+  requestAnimationFrame(loop);
+}
+
+/* URL 参数：#t=数值 定格；#reveal=1 直接揭示（便于截图/课堂预设） */
+(function(){
+  var h = location.hash.replace('#',''), q = {};
+  h.split('&').forEach(function(kv){ var p = kv.split('='); if(p[0]) q[p[0]] = p[1]; });
+  if (q.t !== undefined){ var v = parseFloat(q.t); if (isFinite(v)) S.T = CORE.clampTime(v); }
+  if (q.reveal === '1') S.step = 3;
+})();
+
+fit(); render(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
